@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Nuestra Playlist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     PALETAS DE "VIBRA"
+     Cada clase .vibra-xxx redefine las variables de color.
+     El visualizador y los brillos usan estas variables, así que
+     cambiar de vibra cambia también la personalidad del audio-viz.
+     ============================================================ */
+  :root{
+    --bg:#120a13; --bg2:#1c1020;
+    --accent:#c9184a; --accent2:#6a0dad;
+    --glow:#ff6b9d; --text:#f6e6ee; --muted:#c79bb0;
+    --disc:#241322;
+    /* Estas dos las escribe JS en cada frame según el audio */
+    --bass:0; --treble:0;
+  }
+  body.vibra-romantico{
+    --bg:#1a0f14; --bg2:#241119;
+    --accent:#ff6b9d; --accent2:#c9184a;
+    --glow:#ff9ecd; --text:#ffe5ee; --muted:#d9a5b8; --disc:#2b131c;
+  }
+  body.vibra-gotico{
+    --bg:#0a0508; --bg2:#150710;
+    --accent:#8b0f2e; --accent2:#6a0dad;
+    --glow:#ff2d55; --text:#ecdcec; --muted:#9a7a9a; --disc:#150a14;
+  }
+  body.vibra-energetico{
+    --bg:#0d0a06; --bg2:#1a1206;
+    --accent:#ff6b00; --accent2:#ffd60a;
+    --glow:#ff9500; --text:#fff4e0; --muted:#e0a862; --disc:#241705;
+  }
+  body.vibra-tranquilo{
+    --bg:#080f16; --bg2:#0f1c26;
+    --accent:#5ec8d8; --accent2:#3a7ca5;
+    --glow:#a8e6f0; --text:#e0f4f8; --muted:#7ab8c9; --disc:#0e1a22;
+  }
+
+  *{margin:0; padding:0; box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    background:
+      radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--glow) calc(8% + var(--bass) * 22%), transparent) 0%, transparent 60%),
+      linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%);
+    color:var(--text);
+    font-family:'Cormorant Garamond', serif;
+    min-height:100%;
+    overflow-x:hidden;
+    transition:background 0.6s ease;
+    display:flex;
+    justify-content:center;
+    padding:32px 20px 60px;
+  }
+
+  .app{
+    width:100%;
+    max-width:1040px;
+    display:grid;
+    grid-template-columns:1fr 340px;
+    gap:36px;
+    align-items:start;
+  }
+  @media (max-width:840px){
+    .app{grid-template-columns:1fr;}
+  }
+
+  .side-column{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    width:100%;
+  }
+
+  /* ---------- Reproductor principal ---------- */
+  .player{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    padding:28px 20px 34px;
+    border:1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-radius:18px;
+    background:linear-gradient(180deg, color-mix(in srgb, var(--bg2) 85%, black) 0%, color-mix(in srgb, var(--bg) 90%, black) 100%);
+    box-shadow:0 30px 60px -30px rgba(0,0,0,0.7), inset 0 0 60px -20px color-mix(in srgb, var(--accent) 25%, transparent);
+    position:relative;
+  }
+
+  .eyebrow{
+    font-family:'Cinzel', serif;
+    letter-spacing:0.35em;
+    font-size:11px;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:18px;
+  }
+
+  /* Disco + anillo visualizador circular: elemento firma de la pieza */
+  .disc-wrap{
+    position:relative;
+    width:290px; height:290px;
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom:22px;
+  }
+  #ringViz{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    filter:drop-shadow(0 0 calc(6px + var(--bass) * 26px) var(--glow));
+  }
+  .disc{
+    width:170px; height:170px;
+    border-radius:50%;
+    background:
+      repeating-radial-gradient(circle at center,
+        color-mix(in srgb, var(--disc) 92%, white 3%) 0px,
+        var(--disc) 3px,
+        color-mix(in srgb, var(--disc) 96%, black 4%) 4px);
+    border:2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    display:flex; align-items:center; justify-content:center;
+    position:relative;
+    animation:spin 14s linear infinite;
+    animation-play-state:paused;
+    box-shadow:0 0 30px -6px color-mix(in srgb, var(--glow) 70%, transparent);
+    transform:scale(calc(1 + var(--bass) * 0.05));
+  }
+  .disc.playing{animation-play-state:running;}
+  .disc::after{
+    content:"";
+    width:44px; height:44px;
+    border-radius:50%;
+    background:radial-gradient(circle, var(--accent) 0%, var(--accent2) 100%);
+    box-shadow:0 0 18px color-mix(in srgb, var(--glow) 80%, transparent);
+  }
+  @keyframes spin{ to{ transform:rotate(360deg) scale(calc(1 + var(--bass) * 0.05)); } }
+
+  .track-info{margin-bottom:20px;}
+  .track-info h1{
+    font-family:'Cinzel', serif;
+    font-weight:600;
+    font-size:clamp(22px, 3vw, 30px);
+    line-height:1.25;
+    margin-bottom:6px;
+  }
+  .track-info p{
+    color:var(--muted);
+    font-size:18px;
+    font-style:italic;
+  }
+  .vibra-tag{
+    display:inline-block;
+    margin-top:10px;
+    padding:4px 14px;
+    font-family:'Cinzel', serif;
+    font-size:10px;
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    border:1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    border-radius:999px;
+    color:var(--accent);
+  }
+
+  /* Controles */
+  .controls{
+    display:flex;
+    align-items:center;
+    gap:22px;
+    margin-bottom:18px;
+  }
+  .controls button{
+    background:none;
+    border:none;
+    cursor:pointer;
+    color:var(--text);
+    display:flex; align-items:center; justify-content:center;
+    transition:transform 0.15s ease, color 0.2s ease;
+  }
+  .controls button:hover{ color:var(--accent); transform:scale(1.08); }
+  .controls button:focus-visible{ outline:2px solid var(--accent); outline-offset:4px; border-radius:50%; }
+  #playBtn{
+    width:58px; height:58px;
+    border-radius:50%;
+    background:linear-gradient(160deg, var(--accent), var(--accent2));
+    color:#120a13;
+    box-shadow:0 8px 24px -8px color-mix(in srgb, var(--glow) 80%, transparent);
+  }
+  #playBtn:hover{ color:#120a13; }
+  #prevBtn svg, #nextBtn svg{ width:22px; height:22px; }
+  #playBtn svg{ width:22px; height:22px; }
+
+  .progress-wrap{
+    width:100%;
+    max-width:360px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-size:13px;
+    color:var(--muted);
+    font-family:'Cinzel', serif;
+    letter-spacing:0.03em;
+  }
+  #seek{
+    flex:1;
+    -webkit-appearance:none;
+    appearance:none;
+    height:3px;
+    border-radius:3px;
+    background:color-mix(in srgb, var(--muted) 30%, transparent);
+    cursor:pointer;
+  }
+  #seek::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:12px; height:12px; border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 8px var(--glow);
+  }
+
+  #seek::-moz-range-thumb{
+    width:12px; height:12px; border-radius:50%; border:none;
+    background:var(--accent);
+    box-shadow:0 0 8px var(--glow);
+  }
+
+  .volume-wrap{
+    width:100%;
+    max-width:360px;
+    margin-top:12px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-size:12px;
+    color:var(--muted);
+    font-family:'Cinzel', serif;
+    letter-spacing:0.03em;
+  }
+  .volume-wrap button{
+    width:30px;
+    height:30px;
+    border-radius:8px;
+    border:1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    background:color-mix(in srgb, var(--bg2) 70%, black 15%);
+    color:var(--text);
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:15px;
+  }
+  .volume-wrap button:hover{ color:var(--accent); }
+  #volume{
+    flex:1;
+    -webkit-appearance:none;
+    appearance:none;
+    height:3px;
+    border-radius:3px;
+    background:color-mix(in srgb, var(--muted) 30%, transparent);
+    cursor:pointer;
+  }
+  #volume::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:12px;
+    height:12px;
+    border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 8px var(--glow);
+  }
+  #volume::-moz-range-thumb{
+    width:12px;
+    height:12px;
+    border-radius:50%;
+    border:none;
+    background:var(--accent);
+    box-shadow:0 0 8px var(--glow);
+  }
+
+  /* ---------- Playlist lateral ---------- */
+  .playlist-wrap{
+    border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+    border-radius:18px;
+    padding:22px 18px;
+    background:color-mix(in srgb, var(--bg2) 70%, black 10%);
+    max-height:520px;
+    overflow-y:auto;
+    width:100%;
+  }
+  .playlist-wrap h2{
+    font-family:'Cinzel', serif;
+    font-size:13px;
+    letter-spacing:0.25em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:16px;
+  }
+  #playlist{ list-style:none; display:flex; flex-direction:column; gap:6px; }
+  #playlist li{
+    padding:10px 12px;
+    border-radius:10px;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    transition:background 0.2s ease, transform 0.15s ease;
+  }
+  #playlist li:hover{ background:color-mix(in srgb, var(--accent) 12%, transparent); transform:translateX(2px); }
+  #playlist li.active{
+    background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 25%, transparent), transparent);
+    border-left:2px solid var(--accent);
+  }
+  #playlist li .li-title{ font-size:16.5px; }
+  #playlist li .li-meta{ font-size:12.5px; color:var(--muted); font-style:italic; }
+
+  .lyrics-panel{
+    border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+    border-radius:18px;
+    padding:18px 16px;
+    background:color-mix(in srgb, var(--bg2) 70%, black 10%);
+    width:100%;
+  }
+  .lyrics-panel h3{
+    font-family:'Cinzel', serif;
+    font-size:11px;
+    letter-spacing:0.16em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:8px;
+  }
+  #lyricsSong{
+    display:block;
+    font-size:13px;
+    color:var(--accent);
+    margin-bottom:8px;
+    font-style:italic;
+  }
+  #lyricsFull{
+    white-space:pre-wrap;
+    line-height:1.35;
+    font-size:15px;
+    max-height:280px;
+    overflow-y:auto;
+    padding-right:4px;
+  }
+
+  /* Franja ambiental de barras de frecuencia, envolviendo la interfaz */
+  #ambientViz{
+    position:fixed;
+    left:0; bottom:0; width:100%; height:130px;
+    z-index:-1;
+    opacity:0.55;
+    pointer-events:none;
+  }
+
+  ::-webkit-scrollbar{ width:6px; }
+  ::-webkit-scrollbar-thumb{ background:color-mix(in srgb, var(--accent) 50%, transparent); border-radius:6px; }
+
+  @media (prefers-reduced-motion: reduce){
+    .disc, .disc.playing{ animation:none; }
+    *{ transition:none !important; }
+  }
+
+  @media (max-width:840px){
+    body{ padding:20px 12px 42px; }
+    .app{ gap:16px; }
+    .player{ padding:22px 14px 24px; }
+    .disc-wrap{
+      width:min(74vw, 290px);
+      height:min(74vw, 290px);
+    }
+    .progress-wrap,
+    .volume-wrap{ max-width:none; }
+    .playlist-wrap{ max-height:330px; }
+    #lyricsFull{ max-height:220px; }
+  }
+
+  @media (max-width:480px){
+    .eyebrow{ font-size:10px; letter-spacing:0.28em; }
+    .controls{ gap:16px; }
+    #playBtn{ width:54px; height:54px; }
+    .track-info h1{ font-size:clamp(20px, 8vw, 28px); }
+    .track-info p{ font-size:16px; }
+    .vibra-tag{ font-size:9px; }
+    .progress-wrap{ font-size:12px; }
+    .volume-wrap{ font-size:11px; }
+    .playlist-wrap,
+    .lyrics-panel{ padding:16px 14px; }
+    #lyricsFull{ font-size:14px; line-height:1.32; }
+  }
+</style>
+</head>
+<body class="vibra-romantico">
+
+  <canvas id="ambientViz"></canvas>
+
+  <div class="app">
+    <main class="player">
+      <span class="eyebrow">Nuestra playlist</span>
+
+      <div class="disc-wrap">
+        <canvas id="ringViz" width="290" height="290"></canvas>
+        <div class="disc" id="disc"></div>
+      </div>
+
+      <div class="track-info">
+        <h1 id="titulo">Cargando...</h1>
+        <p id="artista">—</p>
+        <span class="vibra-tag" id="vibraTag">vibra</span>
+      </div>
+
+      <div class="controls">
+        <button id="prevBtn" aria-label="Anterior" title="Anterior">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button id="playBtn" aria-label="Reproducir" title="Reproducir">
+          <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button id="nextBtn" aria-label="Siguiente" title="Siguiente">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+        </button>
+      </div>
+
+      <div class="progress-wrap">
+        <span id="curTime">0:00</span>
+        <input type="range" id="seek" value="0" min="0" max="100" step="0.1">
+        <span id="durTime">0:00</span>
+      </div>
+
+      <div class="volume-wrap">
+        <button id="volDownBtn" aria-label="Bajar volumen" title="Bajar volumen">-</button>
+        <input type="range" id="volume" value="80" min="0" max="100" step="1" aria-label="Volumen">
+        <button id="volUpBtn" aria-label="Subir volumen" title="Subir volumen">+</button>
+        <span id="volLabel">80%</span>
+      </div>
+
+    </main>
+
+    <div class="side-column">
+      <aside class="playlist-wrap">
+        <h2>Canciones</h2>
+        <ul id="playlist"></ul>
+      </aside>
+      <section class="lyrics-panel" aria-live="polite">
+        <h3>Letra Completa</h3>
+        <span id="lyricsSong">Selecciona una canción</span>
+        <pre id="lyricsFull">Aqui veras la letra completa.</pre>
+      </section>
+    </div>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+
+<script>
+/* ================================================================
+   1) PLAYLIST
+   -----------------------------------------------------------------
+   👉 AQUÍ agregas tus canciones reales. Por cada objeto:
+      - titulo:  nombre que se muestra en pantalla
+      - artista: nombre que se muestra debajo del título
+      - archivo: ruta al MP3/WAV. Debe existir junto a este HTML,
+                 por ejemplo en una carpeta "assets/" al lado del
+                 archivo .html:
+                     mi-regalo/
+                       ├── reproductor.html   <- este archivo
+                       └── assets/
+                            ├── cancion1.mp3
+                            └── cancion2.mp3
+      - vibra:   una de 'romantico' | 'gotico' | 'energetico' | 'tranquilo'
+                 (define la paleta de color y el fondo mediante las
+                 clases CSS .vibra-xxx declaradas arriba en <style>)
+   ================================================================ */
+const playlist = [
+  {
+    titulo: "Like You Do",
+    artista: "Joji",
+    archivo: "Joji - Like You Do.mp3",
+    vibra: "romantico",
+    subtitulos: []
+  },
+  {
+    titulo: "Ama De Mi Sol",
+    artista: "Milo J",
+    archivo: "Milo J - Ama De Mi Sol.mp3",
+    vibra: "tranquilo",
+    subtitulos: []
+  },
+  {
+    titulo: "Roi",
+    artista: "Videoclub",
+    archivo: "Videoclub - Roi (Sub. Español  Francés).mp3",
+    vibra: "gotico",
+    subtitulos: []
+  },
+  {
+    titulo: "Cicada",
+    artista: "Good Kid",
+    archivo: "Cicada - Good Kid (Sub Español  Lyrics).mp3",
+    vibra: "energetico",
+    subtitulos: []
+  },
+];
+
+/* ================================================================
+   2) ESTADO Y REFERENCIAS DEL DOM
+   ================================================================ */
+const audio      = document.getElementById('audio');
+const playBtn     = document.getElementById('playBtn');
+const playIcon    = document.getElementById('playIcon');
+const prevBtn     = document.getElementById('prevBtn');
+const nextBtn     = document.getElementById('nextBtn');
+const seek        = document.getElementById('seek');
+const volumeEl    = document.getElementById('volume');
+const volDownBtn  = document.getElementById('volDownBtn');
+const volUpBtn    = document.getElementById('volUpBtn');
+const volLabelEl  = document.getElementById('volLabel');
+const curTimeEl   = document.getElementById('curTime');
+const durTimeEl   = document.getElementById('durTime');
+const tituloEl    = document.getElementById('titulo');
+const artistaEl   = document.getElementById('artista');
+const vibraTagEl  = document.getElementById('vibraTag');
+const lyricsSongEl = document.getElementById('lyricsSong');
+const lyricsFullEl = document.getElementById('lyricsFull');
+const discEl      = document.getElementById('disc');
+const playlistEl  = document.getElementById('playlist');
+const ringCanvas  = document.getElementById('ringViz');
+const ambientCanvas = document.getElementById('ambientViz');
+const ringCtx     = ringCanvas.getContext('2d');
+const ambientCtx  = ambientCanvas.getContext('2d');
+
+let currentIndex = 0;
+let subtitleLoadToken = 0;
+const INITIAL_VOLUME = 0.1;
+const VOLUME_STEP = 0.1;
+
+function clamp01(value){
+  return Math.min(1, Math.max(0, value));
+}
+
+function renderVolume(){
+  const percent = Math.round(audio.volume * 100);
+  volumeEl.value = percent;
+  volLabelEl.textContent = `${percent}%`;
+}
+
+function setVolume(value){
+  audio.volume = clamp01(value);
+  renderVolume();
+}
+
+function renderFullLyrics(track){
+  if (!track?.subtitulos?.length) {
+    lyricsSongEl.textContent = `${track.titulo} - ${track.artista}`;
+    lyricsFullEl.textContent = 'No se encontro letra (.lrc).';
+    return;
+  }
+
+  lyricsSongEl.textContent = `${track.titulo} - ${track.artista}`;
+  lyricsFullEl.textContent = track.subtitulos.map(item => item.texto).join('\n');
+}
+
+/* ================================================================
+   3) WEB AUDIO API
+   -----------------------------------------------------------------
+   El AudioContext solo puede crearse tras una interacción del
+   usuario (política de autoplay de los navegadores), así que se
+   inicializa la primera vez que se presiona "play".
+   ================================================================ */
+let audioCtx, analyser, sourceNode, dataArray, bufferLength;
+
+/* 👉 AJUSTA AQUÍ LA SENSIBILIDAD DEL VISUALIZADOR
+   - analyser.fftSize: resolución del análisis de frecuencia.
+     Valores más altos (512, 1024...) dan más barras y más detalle,
+     pero también más costo de cómputo. 256 es un buen balance.
+   - analyser.smoothingTimeConstant: suaviza los datos entre frames
+     (0 = reacciona instantáneo y "nervioso", 1 = casi no se mueve).
+     0.8 es el valor por defecto abajo; bájalo (ej. 0.6) si quieres
+     que el visualizador "pegue" más fuerte con cada beat.
+   - SENSITIVITY: multiplicador aplicado al tamaño/brillo de los
+     elementos según el volumen de graves. Súbelo si tus canciones
+     suenan "planas" visualmente, bájalo si todo se ve saturado. */
+const SENSITIVITY = 1.4;
+
+function initAudioGraph(){
+  if (audioCtx) return; // ya inicializado
+  audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
+  sourceNode = audioCtx.createMediaElementSource(audio);
+  analyser  = audioCtx.createAnalyser();
+  analyser.fftSize = 256;                 // <- sensibilidad / resolución
+  analyser.smoothingTimeConstant = 0.8;   // <- suavizado
+
+  sourceNode.connect(analyser);
+  analyser.connect(audioCtx.destination);
+
+  bufferLength = analyser.frequencyBinCount;
+  dataArray = new Uint8Array(bufferLength);
+
+  resizeCanvases();
+  drawLoop();
+}
+
+function resizeCanvases(){
+  ambientCanvas.width  = window.innerWidth;
+  ambientCanvas.height = 130;
+}
+window.addEventListener('resize', resizeCanvases);
+
+/* ================================================================
+   4) BUCLE DE ANIMACIÓN (requestAnimationFrame)
+   ================================================================ */
+function drawLoop(){
+  requestAnimationFrame(drawLoop);
+  if (!analyser) return;
+
+  analyser.getByteFrequencyData(dataArray);
+
+  // Promedio de graves (bins bajos) y agudos (bins altos)
+  const bassBins = Math.floor(bufferLength * 0.15);
+  let bassSum = 0;
+  for (let i = 0; i < bassBins; i++) bassSum += dataArray[i];
+  const bassAvg = (bassSum / bassBins) / 255;
+
+  const trebleBins = Math.floor(bufferLength * 0.3);
+  let trebleSum = 0;
+  for (let i = bufferLength - trebleBins; i < bufferLength; i++) trebleSum += dataArray[i];
+  const trebleAvg = (trebleSum / trebleBins) / 255;
+
+  const bass   = Math.min(1, bassAvg   * SENSITIVITY);
+  const treble = Math.min(1, trebleAvg * SENSITIVITY);
+
+  // Exponer los valores como variables CSS: alimentan el brillo del
+  // disco, el resplandor del anillo y el fondo ambiental (ver <style>)
+  document.documentElement.style.setProperty('--bass', bass.toFixed(3));
+  document.documentElement.style.setProperty('--treble', treble.toFixed(3));
+
+  drawRing(bass, treble);
+  drawAmbient();
+}
+
+function currentAccentColors(){
+  const styles = getComputedStyle(document.body);
+  return {
+    accent: styles.getPropertyValue('--accent').trim() || '#ff6b9d',
+    accent2: styles.getPropertyValue('--accent2').trim() || '#c9184a',
+    glow: styles.getPropertyValue('--glow').trim() || '#ff9ecd',
+  };
+}
+
+// Anillo circular de barras de frecuencia alrededor del disco (elemento firma)
+function drawRing(bass, treble){
+  const { accent, accent2, glow } = currentAccentColors();
+  const w = ringCanvas.width, h = ringCanvas.height;
+  ringCtx.clearRect(0, 0, w, h);
+
+  const cx = w / 2, cy = h / 2;
+  const baseRadius = 92;
+  const bars = 64;
+  const step = Math.floor(bufferLength / bars);
+
+  for (let i = 0; i < bars; i++){
+    const value = dataArray[i * step] / 255;
+    const barLen = 6 + value * 46 * SENSITIVITY;
+    const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+
+    const x1 = cx + Math.cos(angle) * baseRadius;
+    const y1 = cy + Math.sin(angle) * baseRadius;
+    const x2 = cx + Math.cos(angle) * (baseRadius + barLen);
+    const y2 = cy + Math.sin(angle) * (baseRadius + barLen);
+
+    ringCtx.strokeStyle = i % 2 === 0 ? accent : accent2;
+    ringCtx.lineWidth = 2.4;
+    ringCtx.lineCap = 'round';
+    ringCtx.globalAlpha = 0.55 + value * 0.45;
+    ringCtx.beginPath();
+    ringCtx.moveTo(x1, y1);
+    ringCtx.lineTo(x2, y2);
+    ringCtx.stroke();
+  }
+
+  // Halo pulsante que respira con los graves
+  ringCtx.globalAlpha = 0.18 + bass * 0.25;
+  ringCtx.beginPath();
+  ringCtx.arc(cx, cy, baseRadius - 14 + bass * 10, 0, Math.PI * 2);
+  ringCtx.strokeStyle = glow;
+  ringCtx.lineWidth = 3;
+  ringCtx.stroke();
+  ringCtx.globalAlpha = 1;
+}
+
+// Franja de barras ambiental abajo de toda la página
+function drawAmbient(){
+  const { accent, accent2 } = currentAccentColors();
+  const w = ambientCanvas.width, h = ambientCanvas.height;
+  ambientCtx.clearRect(0, 0, w, h);
+
+  const bars = 90;
+  const step = Math.floor(bufferLength / bars);
+  const barWidth = w / bars;
+
+  for (let i = 0; i < bars; i++){
+    const value = dataArray[i * step] / 255;
+    const barHeight = value * h * SENSITIVITY * 0.6;
+    const grad = ambientCtx.createLinearGradient(0, h, 0, h - barHeight);
+    grad.addColorStop(0, accent2);
+    grad.addColorStop(1, accent);
+    ambientCtx.fillStyle = grad;
+    ambientCtx.globalAlpha = 0.5;
+    ambientCtx.fillRect(i * barWidth, h - barHeight, barWidth - 2, barHeight);
+  }
+}
+
+/* ================================================================
+   5) LÓGICA DEL REPRODUCTOR
+   ================================================================ */
+function formatTime(sec){
+  if (!isFinite(sec)) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function renderPlaylist(){
+  playlistEl.innerHTML = '';
+  playlist.forEach((track, i) => {
+    const li = document.createElement('li');
+    li.className = i === currentIndex ? 'active' : '';
+    li.innerHTML = `<span class="li-title">${track.titulo}</span><span class="li-meta">${track.artista} · ${track.vibra}</span>`;
+    li.addEventListener('click', () => {
+      currentIndex = i;
+      loadTrack(currentIndex);
+      playTrack();
+    });
+    playlistEl.appendChild(li);
+  });
+}
+
+function parseLrc(lrcText){
+  const lines = lrcText.split(/\r?\n/);
+  const entries = [];
+
+  for (const line of lines){
+    const text = line.replace(/\[[^\]]+\]/g, '').trim();
+    const tags = [...line.matchAll(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g)];
+    if (!tags.length || !text) continue;
+
+    for (const tag of tags){
+      const min = Number(tag[1]);
+      const sec = Number(tag[2]);
+      const rawMs = tag[3] || '0';
+      const ms = Number(rawMs.padEnd(3, '0'));
+      entries.push({ t: min * 60 + sec + (ms / 1000), texto: text });
+    }
+  }
+
+  entries.sort((a, b) => a.t - b.t);
+  return entries;
+}
+
+async function loadLrcForTrack(track){
+  if (track.subtitulos?.length) return track.subtitulos;
+
+  const lrcFile = track.subtitulosArchivo || track.archivo.replace(/\.[^/.]+$/, '.lrc');
+
+  try {
+    const res = await fetch(encodeURI(lrcFile));
+    if (!res.ok) return [];
+    const text = await res.text();
+    const parsed = parseLrc(text);
+    track.subtitulos = parsed;
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+async function loadTrack(index){
+  const track = playlist[index];
+  const token = ++subtitleLoadToken;
+
+  audio.src = track.archivo;
+  setVolume(INITIAL_VOLUME);
+  tituloEl.textContent = track.titulo;
+  artistaEl.textContent = track.artista;
+  vibraTagEl.textContent = track.vibra;
+  lyricsSongEl.textContent = `${track.titulo} - ${track.artista}`;
+  lyricsFullEl.textContent = 'Cargando letra...';
+
+  // Actualiza la "vibra" visual del body → cambia toda la paleta
+  document.body.className = 'vibra-' + track.vibra;
+
+  renderPlaylist();
+
+  const subs = await loadLrcForTrack(track);
+  if (token !== subtitleLoadToken) return;
+  renderFullLyrics(track);
+}
+
+function playTrack(){
+  initAudioGraph();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  audio.play();
+  discEl.classList.add('playing');
+  playIcon.innerHTML = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'; // ícono de pausa
+  playBtn.setAttribute('aria-label', 'Pausar');
+}
+
+function pauseTrack(){
+  audio.pause();
+  discEl.classList.remove('playing');
+  playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>'; // ícono de play
+  playBtn.setAttribute('aria-label', 'Reproducir');
+}
+
+function togglePlay(){
+  if (audio.paused) playTrack(); else pauseTrack();
+}
+
+function nextTrack(){
+  currentIndex = (currentIndex + 1) % playlist.length;
+  loadTrack(currentIndex);
+  playTrack();
+}
+
+function prevTrack(){
+  currentIndex = (currentIndex - 1 + playlist.length) % playlist.length;
+  loadTrack(currentIndex);
+  playTrack();
+}
+
+/* ================================================================
+   6) EVENTOS
+   ================================================================ */
+playBtn.addEventListener('click', togglePlay);
+nextBtn.addEventListener('click', nextTrack);
+prevBtn.addEventListener('click', prevTrack);
+volDownBtn.addEventListener('click', () => setVolume(audio.volume - VOLUME_STEP));
+volUpBtn.addEventListener('click', () => setVolume(audio.volume + VOLUME_STEP));
+volumeEl.addEventListener('input', () => setVolume(Number(volumeEl.value) / 100));
+
+audio.addEventListener('loadedmetadata', () => {
+  seek.max = audio.duration || 0;
+  durTimeEl.textContent = formatTime(audio.duration);
+});
+
+audio.addEventListener('timeupdate', () => {
+  seek.value = audio.currentTime;
+  curTimeEl.textContent = formatTime(audio.currentTime);
+});
+
+seek.addEventListener('input', () => {
+  audio.currentTime = seek.value;
+});
+
+audio.addEventListener('ended', nextTrack);
+
+/* ================================================================
+   7) INICIALIZACIÓN
+   ================================================================ */
+loadTrack(currentIndex);
+resizeCanvases();
+setVolume(INITIAL_VOLUME);
+</script>
+</body>
+</html>
